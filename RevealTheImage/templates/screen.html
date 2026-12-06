@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Reveal The Image — Game</title>
+        <link rel="stylesheet" href="/static/style.css">
+
+          <style>
+            .projector-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 340px;
+            gap: 20px;
+            align-items: start;
+            }
+
+            .projector-main {
+            min-width: 0;
+            }
+
+            .projector-side {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            }
+
+            .projector-qr {
+            text-align: center;
+            padding: 22px;
+            }
+
+            .projector-qr h2 {
+            font-size: 26px;
+            margin-bottom: 8px;
+            }
+
+            .projector-qr .scan-title {
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: 2px;
+            margin: 8px 0 16px;
+            }
+
+            #qrImage {
+            display: block;
+            width: 300px;
+            height: 300px;
+            max-width: 100%;
+            object-fit: contain;
+            background: #fff;
+            padding: 12px;
+            border-radius: 12px;
+            margin: 0 auto;
+            }
+
+            .projector-qr .qr-instructions {
+            font-size: 16px;
+            line-height: 1.5;
+            margin-top: 16px;
+            }
+
+            .projector-qr .qr-hint {
+            font-size: 13px;
+            opacity: 0.8;
+            overflow-wrap: anywhere;
+            margin-top: 10px;
+            }
+
+            .projector-main .game-image {
+            min-height: 360px;
+            }
+
+            .projector-main #gameImage {
+            width: 100%;
+            }
+
+            @media (max-width: 850px) {
+            .projector-layout {
+            grid-template-columns: 1fr;
+            }
+
+            .projector-side {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            align-items: start;
+            }
+
+            #qrImage {
+            width: 240px;
+            height: 240px;
+            }
+            }
+
+            @media (max-width: 560px) {
+            .projector-side {
+            grid-template-columns: 1fr;
+            }
+            }
+          </style>
+        </head>
+
+  <body>
+    <div class="container projector">
+
+      <header class="topbar">
+        <h1>Reveal The Image</h1>
+        <span id="round">ROUND 0</span>
+      </header>
+
+      <div class="projector-layout">
+
+        <!-- MAIN GAME AREA -->
+        <main class="projector-main">
+
+          <section class="game-image">
+            <div id="imagePlaceholder">The image will appear here</div>
+
+            <img id="gameImage"
+                 alt="Mystery image"
+                 style="display:none; max-width:100%; max-height:100%; object-fit:contain; border-radius:10px;">
+            </section>
+
+          <section class="timer-card">
+            <span class="muted">TIME LEFT</span>
+            <strong id="timer">00:00</strong>
+
+            <h2 id="level">Waiting for the Game</h2>
+            <p id="levelPoints"></p>
+
+            <p id="status">Waiting for the game to start</p>
+            <p id="answerCount" class="muted">Answers: 0</p>
+          </section>
+
+          <section class="card">
+            <h2>Leaderboard</h2>
+            <div id="scoreboard"></div>
+          </section>
+
+          <p id="correctAnswer" class="correct-answer"></p>
+
+        </main>
+
+        <!-- SIDE AREA -->
+        <aside class="projector-side">
+
+          <section class="card projector-qr">
+            <h2>Join the Game</h2>
+
+            <p class="scan-title">SCAN TO JOIN</p>
+
+            <img id="qrImage" alt="Scan this QR code to join the game">
+
+              <p class="qr-instructions">
+                Scan the QR code with your phone to create a team and submit your answer.
+              </p>
+
+              <p class="qr-hint">
+                Point your phone camera at the QR code.
+              </p>
+            </section>
+
+        </aside>
+
+      </div>
+    </div>
+
+    <script>
+      function formatTime(seconds) {
+      const minutes = Math.floor(seconds / 60);
+      const rest = seconds % 60;
+
+      return String(minutes).padStart(2, "0") + ":" +
+      String(rest).padStart(2, "0");
+      }
+
+      const levelNames = {
+      1: "LEVEL 1 — HARD",
+      2: "LEVEL 2 — MEDIUM",
+      3: "LEVEL 3 — EASY"
+      };
+
+      let currentImageKey = "";
+      let imageRequestId = 0;
+
+      async function updateGameImage(data) {
+      const image = document.getElementById("gameImage");
+      const placeholder = document.getElementById("imagePlaceholder");
+
+      if (!data.has_image) {
+      image.style.display = "none";
+      placeholder.style.display = "block";
+      placeholder.textContent = "The image will appear here";
+      currentImageKey = "";
+      return;
+      }
+
+      const imageKey =
+      data.round + "_" + data.level + "_" + data.revealed;
+
+      if (
+      imageKey === currentImageKey &&
+      image.complete &&
+      image.naturalWidth > 0
+      ) {
+      return;
+      }
+
+      if (
+      imageKey === currentImageKey &&
+      image.dataset.loading === "true"
+      ) {
+      return;
+      }
+
+      currentImageKey = imageKey;
+      const requestId = ++imageRequestId;
+
+      image.dataset.loading = "true";
+
+      try {
+      const response = await fetch("/api/image?t=" + Date.now(), {
+      cache: "no-store"
+      });
+
+      if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || "HTTP " + response.status);
+      }
+
+      const blob = await response.blob();
+      const imageUrl = URL.createObjectURL(blob);
+
+      if (requestId !== imageRequestId) {
+      URL.revokeObjectURL(imageUrl);
+      return;
+      }
+
+      image.onload = function() {
+      if (requestId !== imageRequestId) return;
+
+      image.style.display = "block";
+      placeholder.style.display = "none";
+      image.dataset.loading = "false";
+
+      if (image.dataset.previousUrl) {
+      URL.revokeObjectURL(image.dataset.previousUrl);
+      }
+
+      image.dataset.previousUrl = imageUrl;
+      };
+
+      image.onerror = function() {
+      if (requestId !== imageRequestId) return;
+
+      image.dataset.loading = "false";
+      URL.revokeObjectURL(imageUrl);
+      currentImageKey = "";
+
+      placeholder.style.display = "block";
+      placeholder.textContent =
+      "Unable to display the image. Retrying...";
+      };
+
+      image.src = imageUrl;
+
+      } catch (error) {
+      if (requestId !== imageRequestId) return;
+
+      console.error("Image loading error:", error);
+
+      image.dataset.loading = "false";
+      currentImageKey = "";
+
+      placeholder.style.display = "block";
+      placeholder.textContent =
+      "Processing error: " + error.message;
+      }
+      }
+
+      async function loadState() {
+      try {
+      const response = await fetch("/api/state");
+      const data = await response.json();
+
+      document.getElementById("round").textContent =
+      "ROUND " + data.round;
+
+      document.getElementById("timer").textContent =
+      formatTime(data.remaining);
+
+      document.getElementById("answerCount").textContent =
+      "Answers: " + data.answers_count;
+
+      const status = document.getElementById("status");
+
+      if (data.active) {
+      status.textContent =
+      "Round in progress — submit your answers!";
+
+      document.getElementById("level").textContent =
+      levelNames[data.level];
+
+      document.getElementById("levelPoints").textContent =
+      "Correct answer: " + data.level_points + " points";
+
+      } else if (data.revealed) {
+      status.textContent =
+      "Round finished — results calculated";
+
+      document.getElementById("level").textContent = "FINAL";
+      document.getElementById("levelPoints").textContent = "";
+
+      } else {
+      status.textContent = "Waiting for the game to start";
+
+      document.getElementById("level").textContent =
+      "Waiting for the Game";
+
+      document.getElementById("levelPoints").textContent = "";
+      }
+
+      await updateGameImage(data);
+
+      // LEADERBOARD
+      const scoreboard = document.getElementById("scoreboard");
+      scoreboard.replaceChildren();
+
+      const sortedTeams = Object.entries(data.teams)
+      .sort((a, b) => b[1] - a[1]);
+
+      if (sortedTeams.length === 0) {
+      scoreboard.textContent =
+      "Waiting for the first teams to join...";
+      }
+
+      sortedTeams.forEach(([team, points], index) => {
+      const row = document.createElement("div");
+      row.className = "score-row";
+
+      const name = document.createElement("span");
+      name.textContent = (index + 1) + ". " + team;
+
+      const score = document.createElement("strong");
+      score.textContent = points + " pts";
+
+      row.append(name, score);
+      scoreboard.appendChild(row);
+      });
+
+      // CORRECT ANSWER
+      document.getElementById("correctAnswer").textContent =
+      data.revealed
+      ? "Correct Answer: " + data.correct_answer
+      : "";
+
+      } catch (error) {
+      console.error("Game state error:", error);
+      }
+      }
+
+      // --------------------------------
+      // QR CODE
+      // --------------------------------
+
+      async function loadQR() {
+      try {
+      const response = await fetch("/api/qr");
+      const data = await response.json();
+
+      document.getElementById("qrImage").src =
+      "data:image/png;base64," + data.qr;
+
+      } catch (error) {
+      console.error("QR error:", error);
+      }
+      }
+
+      // --------------------------------
+      // INITIALIZATION
+      // --------------------------------
+
+      loadQR();
+      loadState();
+
+      setInterval(loadState, 1000);
+    </script>
+  </body>
+</html>

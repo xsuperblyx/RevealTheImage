@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Reveal The Image — Admin</title>
+        <link rel="stylesheet" href="/static/style.css">
+
+          <style>
+            .slider-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 14px;
+            margin-bottom: 6px;
+            }
+
+            .slider-value {
+            font-weight: bold;
+            font-size: 18px;
+            color: #4b8df8;
+            }
+
+            input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+            accent-color: #4b8df8;
+            }
+
+            .parameter-block {
+            margin-bottom: 16px;
+            }
+
+            .preview-container {
+            text-align: center;
+            min-height: 180px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            }
+
+            #processedPreview {
+            display: none;
+            max-width: 100%;
+            max-height: 350px;
+            object-fit: contain;
+            border-radius: 10px;
+            }
+
+            #previewPlaceholder {
+            color: #888;
+            }
+
+            #previewStatus {
+            margin-top: 10px;
+            font-size: 14px;
+            }
+          </style>
+        </head>
+
+  <body>
+    <div class="container">
+
+      <header class="topbar">
+        <h1>Reveal The Image</h1>
+        <span class="muted">ADMIN PANEL</span>
+      </header>
+
+      <!-- CREATE ROUND -->
+      <section class="card">
+        <h2>Create a Round</h2>
+
+        <label for="imageFile">Choose an Image</label>
+        <input type="file" id="imageFile" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+
+          <!-- ORIGINAL IMAGE -->
+          <div style="margin-top:15px;">
+            <p class="muted">Original Image</p>
+            <img id="imagePreview"
+                 style="display:none; max-width:100%; max-height:260px; border-radius:10px; margin-bottom:15px;"
+                 alt="Original image">
+            </div>
+
+          <!-- PROCESSED PREVIEW -->
+          <div class="card" style="margin-top:15px;">
+            <h3>Processing Preview</h3>
+
+            <p class="muted">
+              This preview shows how the image will look with the selected settings.
+            </p>
+
+            <div class="preview-container">
+              <img id="processedPreview" alt="Processed image">
+                <p id="previewPlaceholder">
+                  Select an image to see the preview.
+                </p>
+              </div>
+
+            <p id="previewStatus" class="muted"></p>
+          </div>
+
+          <!-- CORRECT ANSWER -->
+          <label for="correctAnswer">Correct Answer</label>
+          <input id="correctAnswer"
+                 type="text"
+                 placeholder="For example: Ferrari">
+
+            <!-- METHOD -->
+            <label for="method">Image Hiding Method</label>
+            <select id="method" onchange="updateParameters()">
+              <option value="blur">Gaussian Blur</option>
+              <option value="pixelation">Pixelation</option>
+              <option value="noise">Noise</option>
+            </select>
+
+            <!-- FIRST PARAMETER -->
+            <div class="parameter-block">
+              <div class="slider-heading">
+                <label id="strengthLabel" for="strength">Kernel Size</label>
+                <span class="slider-value" id="strengthValue">31</span>
+              </div>
+
+              <input id="strength"
+                     type="range"
+                     min="1"
+                     max="99"
+                     step="2"
+                     value="31">
+              </div>
+
+            <!-- BLUR SECOND PARAMETER -->
+            <div class="parameter-block" id="sigmaBlock">
+              <div class="slider-heading">
+                <label for="parameter2Input">Sigma</label>
+                <span class="slider-value" id="parameter2Value">0</span>
+              </div>
+
+              <input id="parameter2Input"
+                     type="range"
+                     min="0"
+                     max="20"
+                     step="0.1"
+                     value="0">
+              </div>
+
+            <!-- OTHER SECOND PARAMETERS -->
+            <div class="parameter-block"
+                 id="parameter2SelectWrap"
+                 style="display:none;">
+
+              <label id="parameter2Label">Interpolation</label>
+              <select id="parameter2Select"></select>
+            </div>
+
+            <p id="parameterDescription" class="muted">
+              Kernel Size controls the size of the blur area. Sigma controls the blur strength.
+            </p>
+
+            <!-- ROUND DURATION -->
+            <label>Round Duration</label>
+            <input type="text" value="45 seconds" readonly="">
+
+              <!-- LEVELS -->
+              <div class="card" style="margin-top:15px;">
+                <h3>Scoring System</h3>
+
+                <p>
+                  LEVEL 1 — first 15 seconds:
+                  <strong>10 points</strong>
+                </p>
+
+                <p>
+                  LEVEL 2 — next 15 seconds:
+                  <strong>7 points</strong>
+                </p>
+
+                <p>
+                  LEVEL 3 — final 15 seconds:
+                  <strong>5 points</strong>
+                </p>
+
+                <p class="muted">
+                  The image automatically becomes easier to recognize every 15 seconds.
+                </p>
+              </div>
+
+              <!-- BUTTONS -->
+              <div class="button-row">
+                <button onclick="startRound()">Start Round</button>
+
+                <button class="secondary" onclick="revealRound()">
+                  End Round and Reveal Original
+                </button>
+              </div>
+
+              <p id="message" class="muted"></p>
+            </section>
+
+      <!-- GAME STATE -->
+      <section class="card">
+        <h2>Current Game Status</h2>
+
+        <div class="stats">
+          <div>
+            <span class="muted">Round</span>
+            <strong id="round">0</strong>
+          </div>
+
+          <div>
+            <span class="muted">Time Left</span>
+            <strong id="timer">00:00</strong>
+          </div>
+
+          <div>
+            <span class="muted">Answers</span>
+            <strong id="answerCount">0</strong>
+          </div>
+        </div>
+
+        <p>
+          Current Level:
+          <strong id="levelDisplay">—</strong>
+        </p>
+
+        <p>
+          Points for a Correct Answer:
+          <strong id="levelPointsDisplay">—</strong>
+        </p>
+
+        <p>
+          Correct Answer:
+          <strong id="correctAnswerDisplay">—</strong>
+        </p>
+
+        <p>
+          Method:
+          <strong id="methodDisplay">—</strong>
+        </p>
+
+        <p>
+          Scoring Status:
+          <strong id="scoringStatus">—</strong>
+        </p>
+      </section>
+
+      <!-- ANSWERS -->
+      <section class="card">
+        <h2>Team Answers</h2>
+        <div id="answers">No answers yet.</div>
+      </section>
+
+      <!-- SCOREBOARD -->
+      <section class="card">
+        <h2>Leaderboard</h2>
+        <div id="scoreboard"></div>
+      </section>
+
+      <!-- QR CODE -->
+      <section class="card qr-section">
+        <h2>Join the Game</h2>
+        <img id="qrImage" class="qr" alt="QR code">
+          <p id="joinUrl" class="muted"></p>
+
+          <a href="/screen" target="_blank">
+            Open Projector Screen
+          </a>
+        </section>
+
+    </div>
+
+    <script>
+      // --------------------------------
+      // CONSTANTS
+      // --------------------------------
+
+      const methodNames = {
+      blur: "Gaussian Blur",
+      pixelation: "Pixelation",
+      noise: "Noise"
+      };
+
+      const levelNames = {
+      1: "LEVEL 1 — HARD",
+      2: "LEVEL 2 — MEDIUM",
+      3: "LEVEL 3 — EASY"
+      };
+
+      // --------------------------------
+      // TIMER FORMAT
+      // --------------------------------
+
+      function formatTime(seconds) {
+      const minutes = Math.floor(seconds / 60);
+      const rest = seconds % 60;
+
+      return String(minutes).padStart(2, "0") + ":" +
+      String(rest).padStart(2, "0");
+      }
+
+      // --------------------------------
+      // SLIDERS
+      // --------------------------------
+
+      const strengthSlider = document.getElementById("strength");
+      const parameter2Slider = document.getElementById("parameter2Input");
+
+      strengthSlider.addEventListener("input", function() {
+      document.getElementById("strengthValue").textContent = this.value;
+      });
+
+      parameter2Slider.addEventListener("input", function() {
+      document.getElementById("parameter2Value").textContent =
+      Number(this.value).toFixed(1).replace(/\.0$/, "");
+      });
+
+      // --------------------------------
+      // UPDATE PARAMETERS
+      // --------------------------------
+
+      function updateParameters() {
+      const method = document.getElementById("method").value;
+      const strengthLabel = document.getElementById("strengthLabel");
+      const sigmaBlock = document.getElementById("sigmaBlock");
+      const selectWrap = document.getElementById("parameter2SelectWrap");
+      const parameterSelect = document.getElementById("parameter2Select");
+      const description = document.getElementById("parameterDescription");
+
+      parameterSelect.replaceChildren();
+
+      if (method === "blur") {
+      strengthLabel.textContent = "Kernel Size";
+
+      strengthSlider.min = 1;
+      strengthSlider.max = 99;
+      strengthSlider.step = 2;
+      strengthSlider.value = 31;
+
+      parameter2Slider.value = 0;
+
+      sigmaBlock.style.display = "block";
+      selectWrap.style.display = "none";
+
+      description.textContent =
+      "Kernel Size controls the size of the blur area. Sigma controls the blur strength.";
+      }
+
+      else if (method === "pixelation") {
+      strengthLabel.textContent = "Pixel Block Size";
+
+      strengthSlider.min = 2;
+      strengthSlider.max = 100;
+      strengthSlider.step = 1;
+      strengthSlider.value = 20;
+
+      sigmaBlock.style.display = "none";
+      selectWrap.style.display = "block";
+
+      document.getElementById("parameter2Label").textContent =
+      "Interpolation Method";
+
+      [
+      ["nearest", "Nearest Neighbor"],
+      ["linear", "Linear"],
+      ["cubic", "Cubic"]
+      ].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      parameterSelect.appendChild(option);
+      });
+
+      description.textContent =
+      "Pixel Size controls the size of the blocks. Interpolation determines how the image is resized.";
+      }
+
+      else {
+      strengthLabel.textContent = "Noise Intensity";
+
+      strengthSlider.min = 0;
+      strengthSlider.max = 100;
+      strengthSlider.step = 1;
+      strengthSlider.value = 40;
+
+      sigmaBlock.style.display = "none";
+      selectWrap.style.display = "block";
+
+      document.getElementById("parameter2Label").textContent =
+      "Noise Type";
+
+      [
+      ["gaussian", "Gaussian Noise"],
+      ["salt_pepper", "Salt & Pepper"]
+      ].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      parameterSelect.appendChild(option);
+      });
+
+      description.textContent =
+      "Intensity controls the noise strength. Gaussian adds random noise, while Salt & Pepper adds black and white dots.";
+      }
+
+      document.getElementById("strengthValue").textContent =
+      strengthSlider.value;
+
+      document.getElementById("parameter2Value").textContent =
+      parameter2Slider.value;
+
+      updateProcessedPreview();
+      }
+
+      // --------------------------------
+      // IMAGE PREVIEW
+      // --------------------------------
+
+      let previewUrl = null;
+      let previewRequestNumber = 0;
+
+      document.getElementById("imageFile").addEventListener(
+      "change",
+      function() {
+      const file = this.files[0];
+      const originalPreview = document.getElementById("imagePreview");
+      const processedPreview = document.getElementById("processedPreview");
+      const placeholder = document.getElementById("previewPlaceholder");
+
+      if (file) {
+      originalPreview.src = URL.createObjectURL(file);
+      originalPreview.style.display = "block";
+
+      processedPreview.style.display = "none";
+      placeholder.style.display = "block";
+      placeholder.textContent = "Preparing preview...";
+
+      updateProcessedPreview();
+      } else {
+      originalPreview.style.display = "none";
+      processedPreview.style.display = "none";
+      placeholder.style.display = "block";
+      placeholder.textContent = "Select an image to see the preview.";
+      }
+      }
+      );
+
+      // --------------------------------
+      // PROCESSED IMAGE PREVIEW
+      // --------------------------------
+
+      async function updateProcessedPreview() {
+      const file = document.getElementById("imageFile").files[0];
+      const preview = document.getElementById("processedPreview");
+      const placeholder = document.getElementById("previewPlaceholder");
+      const status = document.getElementById("previewStatus");
+
+      if (!file) {
+      preview.style.display = "none";
+      placeholder.style.display = "block";
+      placeholder.textContent = "Select an image to see the preview.";
+      status.textContent = "";
+      return;
+      }
+
+      const method = document.getElementById("method").value;
+      const strength = strengthSlider.value;
+
+      const parameter2 = method === "blur"
+      ? parameter2Slider.value
+      : document.getElementById("parameter2Select").value;
+
+      const requestNumber = ++previewRequestNumber;
+      const formData = new FormData();
+
+      formData.append("image", file);
+      formData.append("method", method);
+      formData.append("strength", strength);
+      formData.append("parameter2", parameter2);
+
+      status.textContent = "Processing image...";
+
+      try {
+      const response = await fetch("/api/preview", {
+      method: "POST",
+      body: formData
+      });
+
+      if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || "Processing failed");
+      }
+
+      const blob = await response.blob();
+
+      if (requestNumber !== previewRequestNumber) {
+      return;
+      }
+
+      const newUrl = URL.createObjectURL(blob);
+      const testImage = new Image();
+
+      testImage.onload = function() {
+      if (requestNumber !== previewRequestNumber) {
+      URL.revokeObjectURL(newUrl);
+      return;
+      }
+
+      const oldUrl = previewUrl;
+      previewUrl = newUrl;
+
+      preview.src = newUrl;
+      preview.style.display = "block";
+      placeholder.style.display = "none";
+
+      status.textContent = "Preview updated.";
+
+      if (oldUrl) {
+      URL.revokeObjectURL(oldUrl);
+      }
+      };
+
+      testImage.onerror = function() {
+      URL.revokeObjectURL(newUrl);
+      status.textContent = "Unable to display the image.";
+      };
+
+      testImage.src = newUrl;
+
+      } catch (error) {
+      if (requestNumber !== previewRequestNumber) {
+      return;
+      }
+
+      console.error("Preview error:", error);
+      status.textContent = "Error: " + error.message;
+      }
+      }
+
+      // Update preview when a slider is released
+      strengthSlider.addEventListener("change", updateProcessedPreview);
+      parameter2Slider.addEventListener("change", updateProcessedPreview);
+
+      // Update preview when the second parameter changes
+      document.getElementById("parameter2Select").addEventListener(
+      "change",
+      updateProcessedPreview
+      );
+
+      // --------------------------------
+      // START ROUND
+      // --------------------------------
+
+      async function startRound() {
+      const imageFile = document.getElementById("imageFile").files[0];
+      const correctAnswer = document.getElementById("correctAnswer").value.trim();
+      const method = document.getElementById("method").value;
+      const strength = strengthSlider.value;
+
+      const parameter2 = method === "blur"
+      ? parameter2Slider.value
+      : document.getElementById("parameter2Select").value;
+
+      const message = document.getElementById("message");
+
+      if (!imageFile) {
+      message.textContent = "Please select an image first.";
+      return;
+      }
+
+      if (!correctAnswer) {
+      message.textContent = "Please enter the correct answer.";
+      return;
+      }
+
+      const formData = new FormData();
+
+      formData.append("image", imageFile);
+      formData.append("correct_answer", correctAnswer);
+      formData.append("method", method);
+      formData.append("strength", strength);
+      formData.append("parameter2", parameter2);
+
+      message.textContent = "Uploading image and starting the round...";
+
+      try {
+      const response = await fetch("/api/start", {
+      method: "POST",
+      body: formData
+      });
+
+      const result = await response.json();
+
+      message.textContent = response.ok
+      ? "Round started successfully! Duration: 45 seconds."
+      : result.error;
+
+      if (response.ok) {
+      await loadAdminState();
+      }
+
+      } catch (error) {
+      message.textContent = "Unable to connect to the server.";
+      }
+      }
+
+      // --------------------------------
+      // MANUAL ROUND FINISH
+      // --------------------------------
+
+      async function revealRound() {
+      try {
+      const response = await fetch("/api/reveal", {
+      method: "POST"
+      });
+
+      const result = await response.json();
+
+      document.getElementById("message").textContent =
+      response.ok
+      ? "Round finished. Answers checked, points awarded, and original image revealed."
+      : result.error;
+
+      await loadAdminState();
+
+      } catch (error) {
+      document.getElementById("message").textContent =
+      "Unable to connect to the server.";
+      }
+      }
+
+      // --------------------------------
+      // LOAD ADMIN STATE
+      // --------------------------------
+
+      async function loadAdminState() {
+      try {
+      const response = await fetch("/api/admin/state");
+      const data = await response.json();
+
+      document.getElementById("round").textContent = data.round;
+      document.getElementById("timer").textContent = formatTime(data.remaining);
+      document.getElementById("answerCount").textContent = data.answers.length;
+
+      document.getElementById("correctAnswerDisplay").textContent =
+      data.correct_answer || "—";
+
+      document.getElementById("methodDisplay").textContent =
+      methodNames[data.method] || "—";
+
+      document.getElementById("levelDisplay").textContent =
+      data.active
+      ? levelNames[data.level]
+      : data.revealed ? "Finished" : "—";
+
+      document.getElementById("levelPointsDisplay").textContent =
+      data.active ? data.level_points + " points" : "—";
+
+      document.getElementById("scoringStatus").textContent =
+      data.scored
+      ? "Completed — points awarded"
+      : "Waiting for round completion";
+
+      // ANSWERS
+      const answersContainer = document.getElementById("answers");
+      answersContainer.replaceChildren();
+
+      if (data.answers.length === 0) {
+      answersContainer.textContent = "No answers yet.";
+      }
+
+      data.answers.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "answer-card";
+
+      const title = document.createElement("strong");
+      title.textContent = item.team;
+
+      const answer = document.createElement("p");
+      answer.textContent = item.answer;
+
+      const level = document.createElement("p");
+      level.className = "muted";
+      level.textContent =
+      "Level " + item.level +
+      " — up to " + item.points_for_correct + " points";
+
+      const status = document.createElement("p");
+      status.className = "muted";
+
+      if (!data.scored) {
+      status.textContent = "Waiting for scoring";
+      } else if (item.correct) {
+      status.textContent = "Correct — +" + item.points + " points";
+      } else {
+      status.textContent = "Incorrect — 0 points";
+      }
+
+      card.append(title, answer, level, status);
+      answersContainer.appendChild(card);
+      });
+
+      // SCOREBOARD
+      const scoreboard = document.getElementById("scoreboard");
+      scoreboard.replaceChildren();
+
+      const sortedTeams = Object.entries(data.teams)
+      .sort((a, b) => b[1] - a[1]);
+
+      if (sortedTeams.length === 0) {
+      scoreboard.textContent = "No teams registered yet.";
+      }
+
+      sortedTeams.forEach(([team, points], index) => {
+      const row = document.createElement("div");
+      row.className = "score-row";
+
+      const name = document.createElement("span");
+      name.textContent = (index + 1) + ". " + team;
+
+      const score = document.createElement("strong");
+      score.textContent = points + " pts";
+
+      row.append(name, score);
+      scoreboard.appendChild(row);
+      });
+
+      } catch (error) {
+      console.error("Admin state error:", error);
+      }
+      }
+
+      // --------------------------------
+      // QR CODE
+      // --------------------------------
+
+      async function loadQR() {
+      try {
+      const response = await fetch("/api/qr");
+      const data = await response.json();
+
+      document.getElementById("qrImage").src =
+      "data:image/png;base64," + data.qr;
+
+      document.getElementById("joinUrl").textContent = data.url;
+
+      } catch (error) {
+      console.error("QR error:", error);
+      }
+      }
+
+      // --------------------------------
+      // INITIALIZATION
+      // --------------------------------
+
+      updateParameters();
+      loadQR();
+      loadAdminState();
+
+      setInterval(loadAdminState, 1000);
+    </script>
+  </body>
+</html>
